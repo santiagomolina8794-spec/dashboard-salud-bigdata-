@@ -1,300 +1,171 @@
-import pandas as pd
 import streamlit as st
+import pandas as pd
 import numpy as np
 import plotly.express as px
-import io
 
-# =========================
-# CONFIGURACIÓN
-# =========================
-st.set_page_config(page_title="Dashboard Salud - Big Data", layout="wide")
-
-st.title("📊 Dashboard de Datos de Salud de Pacientes")
-
-# =========================
-# CARGA DE DATOS
-# =========================
-# Cambia el nombre del archivo si es necesario
-df = pd.read_csv("healthcare_dataset.csv", sep=",")
-
-# =========================
-# MENÚ LATERAL (POWER BI STYLE)
-# =========================
-menu = st.sidebar.selectbox(
-    "📌 Menú de Navegación",
-    [
-        "📂 Exploración de Datos",
-        "🧹 Limpieza de Datos",
-        "🔄 Transformación de Datos",
-        "📊 Visualización",
-        "📦 Dataset Final",
-        "⬇️ Exportar Datos",
-    ]
+# =========================================================
+# CONFIGURACIÓN DE LA PÁGINA
+# =========================================================
+st.set_page_config(
+    page_title="Dashboard Salud - Big Data",
+    page_icon="📊",
+    layout="wide"
 )
 
 # =========================================================
-# 📂 EXPLORACIÓN DE DATOS
+# CARGA DE DATOS (Mantenemos el estado de la sesión)
 # =========================================================
-if menu == "📂 Exploración de Datos":
+@st.cache_data
+def cargar_datos():
+    # Carga el archivo CSV de salud
+    return pd.read_csv("healthcare_dataset.csv")
 
+df = cargar_datos()
+
+# =========================================================
+# MENÚ DE NAVEGACIÓN LATERAL
+# =========================================================
+st.sidebar.markdown("📌 **Menú de Navegación**")
+menu = st.sidebar.selectbox(
+    "Selecciona una sección:",
+    ["📁 Exploración de Datos", "🔄 Transformación de Datos", "📊 Visualización", "📋 Dataset Final"]
+)
+
+# =========================================================
+# 📁 EXPLORACIÓN DE DATOS
+# =========================================================
+if menu == "📁 Exploración de Datos":
+    st.title("📊 Dashboard de Datos de Salud de Pacientes")
     st.header("Exploración de Datos")
-
-    st.subheader("Vista general")
+    
+    st.subheader("Vista general del dataset original")
     st.dataframe(df)
-
-    col1, col2 = st.columns(2)
-    with col1:
-        st.subheader("Primeras filas")
-        st.dataframe(df.head())
-    with col2:
-        st.subheader("Últimas filas")
-        st.dataframe(df.tail())
-
-    st.subheader("Info del DataFrame")
-    buffer = io.StringIO()
-    df.info(buf=buffer)
-    st.text(buffer.getvalue())
-
-    st.subheader("Estadísticas descriptivas")
-    st.dataframe(df.describe())
-
-    col3, col4, col5 = st.columns(3)
-    with col3:
-        st.subheader("Valores nulos")
-        st.write(df.isnull().sum())
-    with col4:
-        st.subheader("Duplicados")
-        st.write(f"{df.duplicated().sum()} filas duplicadas")
-    with col5:
-        st.subheader("Tipos de datos")
-        st.dataframe(df.dtypes.astype(str))
+    
+    st.subheader("Información estadística básica")
+    st.write(df.describe())
+    
+    st.subheader("Control de valores nulos")
+    st.write(df.isnull().sum())
 
 # =========================================================
-# 🧹 LIMPIEZA DE DATOS
-# =========================================================
-elif menu == "🧹 Limpieza de Datos":
-
-    st.header("Limpieza de Datos")
-
-    st.subheader("Antes de limpiar")
-    st.write(f"Filas: {df.shape[0]} | Nulos totales: {df.isnull().sum().sum()}")
-    st.dataframe(df)
-
-    df_clean = df.copy()
-
-    # Treatment_Plan tiene nulos -> se rellenan con "Sin Plan Asignado"
-    df_clean["Treatment_Plan"] = df_clean["Treatment_Plan"].fillna("Sin Plan Asignado")
-
-    # Eliminar duplicados si existieran
-    df_clean = df_clean.drop_duplicates()
-
-    st.subheader("Después de limpiar (Treatment_Plan nulo → 'Sin Plan Asignado')")
-    st.dataframe(df_clean)
-
-    st.subheader("Verificación de nulos post-limpieza")
-    st.write(df_clean.isnull().sum())
-
-# =========================================================
-# 🔄 TRANSFORMACIÓN DE DATOS
+# 🔄 TRANSFORMACIÓN DE DATOS (¡Con el renombrado integrado!)
 # =========================================================
 elif menu == "🔄 Transformación de Datos":
+    st.title("🔄 Transformación de Datos")
+    st.header("Procesamiento y Limpieza")
 
-    st.header("Transformación de Datos")
-
+    # Copia del dataframe original para transformaciones
     df_t = df.copy()
+    
+    # 1. Tratamiento de nulos en Plan de Tratamiento
     df_t["Treatment_Plan"] = df_t["Treatment_Plan"].fillna("Sin Plan Asignado")
 
-    # ------------------------
-    # Normalización de BMI
-    # ------------------------
-    df_t["BMI_norm"] = (
-        (df_t["BMI"] - df_t["BMI"].min()) /
-        (df_t["BMI"].max() - df_t["BMI"].min())
+    # 2. 🏷️ RENOMBRAR COLUMNAS A ESPAÑOL
+    columnas_nuevas = {
+        "Patient_ID": "ID_Paciente",
+        "Age": "Edad",
+        "Gender": "Género",
+        "Blood_Pressure": "Presión_Arterial",
+        "Heart_Rate": "Frecuencia_Cardiaca",
+        "Cholesterol_Level": "Nivel_Colesterol",
+        "BMI": "IMC",
+        "Diagnosis": "Diagnóstico",
+        "Treatment_Plan": "Plan_Tratamiento",
+        "Follow_Up_Date": "Fecha_Seguimiento"
+    }
+    df_t = df_t.rename(columns=columnas_nuevas)
+
+    st.subheader("✅ Columnas renombradas con éxito")
+    st.write("Nuevas columnas del dataset:", list(df_t.columns))
+
+    # 3. Normalización del IMC (Usando el nuevo nombre 'IMC')
+    df_t["IMC_norm"] = (
+        (df_t["IMC"] - df_t["IMC"].min()) / 
+        (df_t["IMC"].max() - df_t["IMC"].min())
     )
 
-    # ------------------------
-    # Z-score de Cholesterol_Level
-    # ------------------------
+    # 4. Z-score del Nivel de Colesterol
     df_t["Colesterol_z"] = (
-        (df_t["Cholesterol_Level"] - df_t["Cholesterol_Level"].mean()) /
-        df_t["Cholesterol_Level"].std()
+        (df_t["Nivel_Colesterol"] - df_t["Nivel_Colesterol"].mean()) / 
+        df_t["Nivel_Colesterol"].std()
     )
 
-    # ------------------------
-    # Log de Blood_Pressure
-    # ------------------------
-    df_t["Presion_log"] = np.log1p(df_t["Blood_Pressure"])
+    # 5. Transformación Logarítmica de la Presión Arterial
+    df_t["Presion_log"] = np.log1p(df_t["Presión_Arterial"])
 
-    # ------------------------
-    # Binning de BMI (categorías clínicas estándar)
-    # ------------------------
-    df_t["Categoria_BMI"] = pd.cut(
-        df_t["BMI"],
+    # 6. Binning / Categorización del IMC
+    df_t["Categoria_IMC"] = pd.cut(
+        df_t["IMC"],
         bins=[0, 18.5, 25, 30, 100],
         labels=["Bajo peso", "Normal", "Sobrepeso", "Obesidad"]
     )
 
-    # ------------------------
-    # Binning de edad
-    # ------------------------
+    # 7. Binning / Categorización de Edad
     df_t["Categoria_Edad"] = pd.cut(
-        df_t["Age"],
+        df_t["Edad"],
         bins=[0, 6, 12, 20, 25, 60, 200],
         labels=["Infancia", "Niñez", "Adolescencia", "Juventud", "Adultez", "Ancianidad"],
         right=False
     )
 
-    st.subheader("Datos transformados")
+    st.subheader("Datos transformados y traducidos")
     st.dataframe(df_t)
 
+    # Guardamos en el estado de la sesión para usarlo en otras pestañas
     st.session_state["df_t"] = df_t
 
 # =========================================================
-# 📊 VISUALIZACIÓN (DASHBOARD DINÁMICO)
+# 📊 VISUALIZACIÓN
 # =========================================================
 elif menu == "📊 Visualización":
-
-    st.header("Visualización Interactiva de Datos")
-
-    df_v = df.copy()
-    df_v["Treatment_Plan"] = df_v["Treatment_Plan"].fillna("Sin Plan Asignado")
-    df_v["Categoria_BMI"] = pd.cut(
-        df_v["BMI"], bins=[0, 18.5, 25, 30, 100],
-        labels=["Bajo peso", "Normal", "Sobrepeso", "Obesidad"]
-    )
-
-    # -------- FILTROS DINÁMICOS --------
-    st.sidebar.subheader("🎛️ Filtros")
-    generos = st.sidebar.multiselect(
-        "Género", options=df_v["Gender"].unique(), default=list(df_v["Gender"].unique())
-    )
-    diagnosticos = st.sidebar.multiselect(
-        "Diagnóstico", options=df_v["Diagnosis"].unique(), default=list(df_v["Diagnosis"].unique())
-    )
-    edad_min, edad_max = st.sidebar.slider(
-        "Rango de edad", int(df_v["Age"].min()), int(df_v["Age"].max()),
-        (int(df_v["Age"].min()), int(df_v["Age"].max()))
-    )
-
-    df_f = df_v[
-        (df_v["Gender"].isin(generos)) &
-        (df_v["Diagnosis"].isin(diagnosticos)) &
-        (df_v["Age"].between(edad_min, edad_max))
-    ]
-
-    # -------- KPIs --------
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Pacientes filtrados", len(df_f))
-    k2.metric("Edad promedio", f"{df_f['Age'].mean():.1f}" if len(df_f) else "-")
-    k3.metric("Colesterol promedio", f"{df_f['Cholesterol_Level'].mean():.0f}" if len(df_f) else "-")
-    k4.metric("BMI promedio", f"{df_f['BMI'].mean():.1f}" if len(df_f) else "-")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.subheader("Distribución de edad")
-        fig = px.histogram(df_f, x="Age", nbins=20, color="Gender",
-                            title="Distribución de edad por género")
-        st.plotly_chart(fig, use_container_width=True)
-
-    with col2:
-        st.subheader("Pacientes por diagnóstico")
-        fig = px.bar(df_f["Diagnosis"].value_counts().reset_index(),
-                     x="Diagnosis", y="count", color="Diagnosis",
-                     title="Cantidad de pacientes por diagnóstico")
-        st.plotly_chart(fig, use_container_width=True)
-
-    col3, col4 = st.columns(2)
-
-    with col3:
-        st.subheader("Colesterol vs Presión Arterial")
-        fig = px.scatter(df_f, x="Blood_Pressure", y="Cholesterol_Level",
-                          color="Diagnosis", size="BMI", hover_data=["Age", "Gender"],
-                          title="Relación Presión Arterial - Colesterol")
-        st.plotly_chart(fig, use_container_width=True)
-
-    with col4:
-        st.subheader("Outliers de BMI")
-        fig = px.box(df_f, x="Diagnosis", y="BMI", color="Diagnosis",
-                     title="Distribución de BMI por diagnóstico")
-        st.plotly_chart(fig, use_container_width=True)
-
-    col5, col6 = st.columns(2)
-
-    with col5:
-        st.subheader("Planes de tratamiento")
-        fig = px.pie(df_f, names="Treatment_Plan", title="Distribución de planes de tratamiento")
-        st.plotly_chart(fig, use_container_width=True)
-
-    with col6:
-        st.subheader("Categoría de BMI por género")
-        fig = px.bar(df_f.groupby(["Categoria_BMI", "Gender"], observed=True).size().reset_index(name="count"),
-                     x="Categoria_BMI", y="count", color="Gender", barmode="group",
-                     title="Categoría de BMI segmentada por género")
-        st.plotly_chart(fig, use_container_width=True)
-
-    st.subheader("Mapa de calor de correlaciones")
-    num_cols = ["Age", "Blood_Pressure", "Heart_Rate", "Cholesterol_Level", "BMI"]
-    corr = df_f[num_cols].corr()
-    fig = px.imshow(corr, text_auto=True, aspect="auto", color_continuous_scale="RdBu_r",
-                     title="Correlación entre variables numéricas")
-    st.plotly_chart(fig, use_container_width=True)
+    st.title("📊 Gráficos Estadísticos")
+    
+    if "df_t" in st.session_state:
+        df_visualizar = st.session_state["df_t"]
+        
+        # Filtro interactivo en la barra lateral usando los nuevos nombres
+        st.sidebar.subheader("Filtros de Gráficos")
+        diagnosticos = df_visualizar["Diagnóstico"].unique()
+        diag_seleccionado = st.sidebar.multiselect("Filtrar por Diagnóstico:", diagnosticos, default=diagnosticos)
+        
+        df_filtrado = df_visualizar[df_visualizar["Diagnóstico"].isin(diag_seleccionado)]
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            st.subheader("Distribución por Categorías de Edad")
+            fig1 = px.histogram(df_filtrado, x="Categoria_Edad", color="Género", barmode="group", title="Pacientes por Etapa de Vida")
+            st.plotly_chart(fig1, use_container_width=True)
+            
+        with col2:
+            st.subheader("Relación Colesterol vs Frecuencia Cardíaca")
+            fig2 = px.scatter(df_filtrado, x="Nivel_Colesterol", y="Frecuencia_Cardiaca", color="Diagnóstico", title="Dispersión de Indicadores")
+            st.plotly_chart(fig2, use_container_width=True)
+            
+        st.subheader("Distribución del IMC de los Pacientes")
+        fig3 = px.box(df_filtrado, x="Diagnóstico", y="IMC", color="Género", title="Diagrama de Caja del IMC por Patología")
+        st.plotly_chart(fig3, use_container_width=True)
+    else:
+        st.warning("⚠️ Por favor, primero ingresa a la sección '🔄 Transformación de Datos' para procesar el dataset.")
 
 # =========================================================
-# 📦 DATASET FINAL
+# 📋 DATASET FINAL
 # =========================================================
-elif menu == "📦 Dataset Final":
-
-    st.header("Dataset Final Procesado")
-
-    df_final = df.copy()
-    df_final["Treatment_Plan"] = df_final["Treatment_Plan"].fillna("Sin Plan Asignado")
-
-    df_final["BMI_norm"] = (
-        (df_final["BMI"] - df_final["BMI"].min()) /
-        (df_final["BMI"].max() - df_final["BMI"].min())
-    )
-    df_final["Colesterol_z"] = (
-        (df_final["Cholesterol_Level"] - df_final["Cholesterol_Level"].mean()) /
-        df_final["Cholesterol_Level"].std()
-    )
-    df_final["Categoria_BMI"] = pd.cut(
-        df_final["BMI"], bins=[0, 18.5, 25, 30, 100],
-        labels=["Bajo peso", "Normal", "Sobrepeso", "Obesidad"]
-    )
-
-    st.dataframe(df_final)
-
-    st.subheader("Estadísticas finales")
-    st.dataframe(df_final.describe())
-
-    st.session_state["df_final"] = df_final
-
-# =========================================================
-# ⬇️ EXPORTAR DATOS
-# =========================================================
-elif menu == "⬇️ Exportar Datos":
-
-    st.header("Descarga de Datos Procesados")
-
-    df_exp = df.copy()
-    df_exp["Treatment_Plan"] = df_exp["Treatment_Plan"].fillna("Sin Plan Asignado")
-    df_exp["BMI_norm"] = (
-        (df_exp["BMI"] - df_exp["BMI"].min()) /
-        (df_exp["BMI"].max() - df_exp["BMI"].min())
-    )
-    df_exp["Categoria_BMI"] = pd.cut(
-        df_exp["BMI"], bins=[0, 18.5, 25, 30, 100],
-        labels=["Bajo peso", "Normal", "Sobrepeso", "Obesidad"]
-    )
-
-    st.dataframe(df_exp)
-
-    csv = df_exp.to_csv(index=False).encode("utf-8")
-
-    st.download_button(
-        "⬇️ Descargar CSV",
-        data=csv,
-        file_name="healthcare_dataset_procesado.csv",
-        mime="text/csv"
-    )
+elif menu == "📋 Dataset Final":
+    st.title("📋 Descarga del Dataset Final")
+    
+    if "df_t" in st.session_state:
+        df_final = st.session_state["df_t"]
+        st.write("Este es el dataset procesado listo para exportación:")
+        st.dataframe(df_final)
+        
+        # Botón para descargar en CSV
+        csv = df_final.to_csv(index=False).encode('utf-8')
+        st.download_button(
+            label="📥 Descargar Dataset Procesado (CSV)",
+            data=csv,
+            file_name="datos_salud_procesados.csv",
+            mime="text/csv"
+        )
+    else:
+        st.warning("⚠️ Por favor, primero ingresa a la sección '🔄 Transformación de Datos' para procesar el dataset.")
